@@ -1,0 +1,71 @@
+# WHY .gitignore?
+# Git tracks ALL file changes by default.
+# This file tells Git: "ignore these paths — never commit them."
+# CRITICAL: committing .env files leaks passwords to GitHub.
+# Companies have been hacked because a developer committed a .env file.
+
+# ============================
+# SECRETS — NEVER COMMIT THESE
+# ============================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.cert
+
+# ============================
+# DEPENDENCIES
+# ============================
+# node_modules is huge (can be 500MB+) and fully reproducible from package.json
+# Anyone cloning the repo runs `npm install` to get it
+node_modules/
+.npm
+
+# ============================
+# BUILD OUTPUTS
+# ============================
+dist/
+build/
+.next/
+out/
+
+# ============================
+# OS FILES
+# ============================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============================
+# EDITOR FILES
+# ============================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ============================
+# LOGS
+# ============================
+*.log
+logs/
+npm-debug.log*
+
+# ============================
+# TERRAFORM
+# ============================
+# Terraform state contains sensitive data (IPs, passwords)
+# State is stored in S3 (backend), not Git
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# ============================
+# KUBERNETES SECRETS
+# ============================
+# Never commit K8s secret manifests
+*secret*.yaml
+*secrets*.yaml
+kubeconfig

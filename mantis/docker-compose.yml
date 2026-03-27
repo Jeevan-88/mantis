@@ -1,0 +1,169 @@
+# =============================================================================
+# Mantis Platform — Docker Compose (Local Development)
+# =============================================================================
+#
+# WHY DOCKER COMPOSE?
+# Running multiple containers manually is painful:
+#   docker run mantis-api
+#   docker run postgres
+#   docker run redis
+# You'd have to wire them together manually.
+#
+# Docker Compose defines ALL services in one file.
+# One command → entire local environment up and running.
+# This mirrors how microservices run in production (Kubernetes).
+#
+# INTERVIEW ANSWER: "Docker Compose is my local Kubernetes.
+# It lets me run the full stack with one command for development."
+# =============================================================================
+
+version: '3.9'
+
+# WHY DEFINE NETWORKS?
+# By default, Docker containers are isolated. They can't talk to each other.
+# A named network creates a private LAN for our containers.
+# Services find each other by NAME (e.g., postgres, redis) not IP.
+# This is how DNS-based service discovery works — same concept in Kubernetes.
+networks:
+  mantis-network:
+    driver: bridge
+
+# WHY DEFINE VOLUMES?
+# Containers are ephemeral — if postgres container restarts, data is GONE.
+# Volumes persist data outside the container lifecycle.
+# This is like a hard drive attached to the container.
+volumes:
+  postgres-data:
+  redis-data:
+
+
+services:
+  # =========================================================================
+  # MANTIS API — Our Node.js Express Backend
+  # =========================================================================
+  api:
+    # WHY BUILD CONTEXT?
+    # Instead of using a pre-built image, we build from our Dockerfile.
+    # 'context' = the folder Docker sends to the build context.
+    # 'dockerfile' = which Dockerfile to use.
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+    container_name: mantis-api
+
+    # WHY PORTS "3000:3000"?
+    # Format: "HOST:CONTAINER"
+    # Left side (3000) = port on YOUR machine
+    # Right side (3000) = port inside the container
+    # So http://localhost:3000 on your machine → hits port 3000 inside container
+    ports:
+      - "3000:3000"
+
+    # WHY ENV_FILE?
+    # Never hardcode secrets in docker-compose.yaml — it goes to Git!
+    # .env file stays local (added to .gitignore).
+    env_file:
+      - ./services/api/.env
+
+    # OVERRIDES — these take precedence over .env file
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+
+    # WHY DEPENDS_ON?
+    # API needs postgres and redis running BEFORE it starts.
+    # Without this, API starts instantly and crashes looking for DB.
+    # 'condition: service_healthy' waits until postgres passes its healthcheck.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    # WHY VOLUMES FOR SOURCE CODE?
+    # Maps your local ./services/api/src into the container.
+    # When you edit code locally, nodemon inside container detects the change
+    # and restarts automatically. No need to rebuild image on every change.
+    # This is called "hot reload" — critical for development speed.
+    volumes:
+      - ./services/api/src:/app/src:ro
+
+    networks:
+      - mantis-network
+
+    # WHY RESTART POLICY?
+    # If API crashes, Docker restarts it automatically.
+    # Same behavior as Kubernetes pod restart policy.
+    restart: unless-stopped
+
+  # =========================================================================
+  # POSTGRESQL — Primary Database
+  # =========================================================================
+  postgres:
+    # WHY USE OFFICIAL IMAGE?
+    # Official images are maintained, secure, regularly updated.
+    # Never use random images from Docker Hub — security risk.
+    image: postgres:15-alpine
+
+    container_name: mantis-postgres
+
+    environment:
+      POSTGRES_DB: mantis
+      POSTGRES_USER: mantis
+      # WHY NOT HARDCODE THE PASSWORD HERE?
+      # This is fine for local dev. In production: use AWS Secrets Manager.
+      # We'll replace this in Week 3 when we move to AWS.
+      POSTGRES_PASSWORD: mantis_local_password
+
+    ports:
+      # Expose postgres port locally so you can connect with pgAdmin or DBeaver
+      # In production: postgres is in a private subnet, NOT exposed publicly
+      - "5432:5432"
+
+    volumes:
+      # Persist postgres data between container restarts
+      - postgres-data:/var/lib/postgresql/data
+
+    # WHY HEALTHCHECK?
+    # Docker waits for this to pass before starting services that depend on postgres.
+    # pg_isready = postgres built-in tool to check if DB is accepting connections.
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U mantis -d mantis" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    networks:
+      - mantis-network
+
+    restart: unless-stopped
+
+  # =========================================================================
+  # REDIS — Caching + Real-time Pub/Sub
+  # =========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: mantis-redis
+
+    ports:
+      - "6379:6379"
+
+    # WHY requirepass?
+    # Even locally, always use a password. Teaches the habit.
+    # Redis with no password in production = catastrophic security breach.
+    command: redis-server --requirepass mantis_redis_password --appendonly yes
+
+    volumes:
+      - redis-data:/data
+
+    healthcheck:
+      test: [ "CMD", "redis-cli", "--no-auth-warning", "-a", "mantis_redis_password", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - mantis-network
+
+    restart: unless-stopped

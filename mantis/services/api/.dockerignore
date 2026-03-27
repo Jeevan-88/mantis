@@ -1,0 +1,22 @@
+# WHY .dockerignore?
+# When Docker builds an image, it sends ALL files in the build context
+# to the Docker daemon. Without this file, it sends node_modules (500MB+),
+# .env files, and git history — making builds slow and potentially insecure.
+# .dockerignore works exactly like .gitignore but for Docker builds.
+
+node_modules
+.npm
+.git
+.gitignore
+*.md
+.env*
+.vscode
+*.log
+logs
+dist
+build
+coverage
+.nyc_output
+__tests__
+*.test.js
+*.spec.js
